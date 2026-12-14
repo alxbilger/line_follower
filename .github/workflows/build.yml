@@ -1,0 +1,56 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux GCC
+            os: ubuntu-latest
+            cxx: g++
+          - name: Linux Clang
+            os: ubuntu-latest
+            cxx: clang++
+          - name: macOS Clang
+            os: macos-latest
+            cxx: clang++
+          - name: Windows MSVC
+            os: windows-latest
+            cxx: ""
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The legacy firmware is cloned by the students (task 1); clone it here
+      # too, so that arduino_compat/ is built on every platform.
+      - name: Clone the legacy firmware
+        run: git clone --depth 1 --branch seance3_scheduler https://github.com/akruszew/ISM_robot.git legacy
+
+      - name: Configure
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.cxx }}" ]; then export CXX=${{ matrix.cxx }}; fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      # Only what must pass on the starting project: the example unit tests,
+      # and a short simulation of each firmware. The acceptance tests and the
+      # memory lab tests fail until the students have done their work.
+      - name: Run
+        shell: bash
+        run: |
+          bin=build/bin
+          if [ -d build/bin/Release ]; then bin=build/bin/Release; fi
+          "$bin/student_tests"
+          "$bin/run_student" --time 5 --csv run.csv --svg run.svg
+          "$bin/run_legacy" --time 5 --csv run.csv --svg run.svg
